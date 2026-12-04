@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Visa Bot Monitor</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-panel: #161b22;
+    --bg-hover: #1c2128;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --blue: #58a6ff;
+    --purple: #bc8cff;
+    --orange: #db6d28;
+    --cyan: #39c5cf;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  /* Header */
+  header {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .logo-icon { color: var(--blue); }
+  .header-right { display: flex; align-items: center; gap: 16px; font-size: 12px; color: var(--text-dim); }
+  .live-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green); animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* Control bar — botões de controlo remoto */
+  .control-bar {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .control-btn {
+    background: #21262d;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s;
+  }
+  .control-btn:hover { background: #30363d; border-color: #484f58; }
+  .control-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .control-btn.pause { background: #3a2f1a; border-color: var(--yellow); color: var(--yellow); }
+  .control-btn.pause:hover { background: #4a3f2a; }
+  .control-btn.resume { background: #1a3a2a; border-color: var(--green); color: var(--green); }
+  .control-btn.signal { background: #2d1a3a; border-color: var(--purple); color: var(--purple); }
+  .control-btn.signal:hover { background: #3d2a4a; }
+  .control-btn.reelect { background: #3a1a1a; border-color: var(--red); color: var(--red); }
+  .control-btn.reelect:hover { background: #4a2a2a; }
+  .control-btn.export { background: #1a3033; border-color: var(--cyan); color: var(--cyan); }
+  .control-btn.export:hover { background: #2a4043; }
+  .control-btn .icon { font-size: 14px; }
+  .control-status {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .paused-badge {
+    background: var(--yellow); color: #000; padding: 2px 8px;
+    border-radius: 3px; font-weight: 700; font-size: 11px;
+  }
+
+  /* Counters bar */
+  .counters {
+    display: flex;
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .counter {
+    background: var(--bg-panel);
+    padding: 14px 20px;
+    min-width: 110px;
+    text-align: center;
+  }
+  .counter .num { font-size: 28px; font-weight: 700; line-height: 1.2; }
+  .counter .lbl { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+  .counter.total .num { color: var(--text); }
+  .counter.logging_in .num { color: var(--blue); }
+  .counter.warming .num { color: var(--yellow); }
+  .counter.sentinel .num { color: var(--purple); }
+  .counter.followers .num { color: var(--cyan); }
+  .counter.polling .num { color: var(--orange); }
+  .counter.booked .num { color: var(--green); }
+  .counter.failed .num { color: var(--red); }
+  .counter.slots_found .num { color: var(--green); }
+  .counter.hold .num { color: var(--cyan); }
+
+  /* Layout */
+  .main { display: flex; gap: 1px; background: var(--border); min-height: calc(60vh); }
+  .accounts-panel { flex: 1; background: var(--bg); overflow: auto; }
+  .events-panel { width: 360px; background: var(--bg); overflow: auto; }
+
+  /* Sentinel banner */
+  .sentinel-banner {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .sentinel-banner.found { background: #1a3a2a; border-bottom-color: var(--green); }
+  .sentinel-banner .label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+  .sentinel-banner .value { font-weight: 600; }
+  .sentinel-banner .found-badge {
+    background: var(--green); color: #000; padding: 4px 12px; border-radius: 4px;
+    font-weight: 700; font-size: 12px; animation: pulse 1s infinite;
+  }
+
+  /* Accounts table */
+  .panel-header {
+    padding: 12px 24px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 10px 16px;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-panel);
+    position: sticky;
+    top: 41px;
+    z-index: 5;
+  }
+  td { padding: 10px 16px; border-bottom: 1px solid #21262d; font-size: 13px; }
+  tr:hover td { background: var(--bg-hover); }
+  .username { font-family: 'SF Mono', Monaco, Consolas, monospace; font-weight: 600; }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .badge-LOGGING_IN { background: #1a3a5a; color: var(--blue); }
+  .badge-LOGGED_IN { background: #1a3a5a; color: var(--blue); }
+  .badge-warming { background: #3a2f1a; color: var(--yellow); }
+  .badge-sentinel { background: #2d1a3a; color: var(--purple); }
+  .badge-follower { background: #1a3033; color: var(--cyan); }
+  .badge-polling { background: #3a2a1a; color: var(--orange); }
+  .badge-COMPLETED { background: #1a3a2a; color: var(--green); }
+  .badge-booked { background: #1a3a2a; color: var(--green); }
+  .badge-FAILED { background: #3a1a1a; color: var(--red); }
+  .badge-STOPPED { background: #3a1a1a; color: var(--red); }
+  .badge-failed { background: #3a1a1a; color: var(--red); }
+  .badge-IDLE { background: #2a2a2a; color: var(--text-dim); }
+  .badge-APPLYING { background: #1a3a5a; color: var(--blue); }
+  .badge-POLLING { background: #3a2a1a; color: var(--orange); }
+  .badge-HOLDING { background: #3a2f1a; color: var(--yellow); }
+  .ago { color: var(--text-dim); font-size: 12px; font-family: monospace; }
+  .detail { color: var(--text-dim); font-size: 12px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Hold/Phase column */
+  .hold-phase {
+    font-family: 'SF Mono', Monaco, Consolas, monospace;
+    font-size: 11px;
+    min-width: 180px;
+  }
+  .hold-phase .hold-info { color: var(--cyan); }
+  .hold-phase .phase-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .hold-phase .phase-step {
+    width: 18px; height: 18px; border-radius: 3px;
+    background: #21262d; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: var(--text-dim);
+  }
+  .hold-phase .phase-step.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .hold-phase .phase-step.done { background: var(--green); color: #000; border-color: var(--green); }
+  .hold-phase .phase-label { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+
+  /* Events feed */
+  .event-item {
+    padding: 10px 16px;
+    border-bottom: 1px solid #21262d;
+    font-size: 12px;
+  }
+  .event-item .ev-time { color: var(--text-dim); font-family: monospace; font-size: 11px; }
+  .event-item .ev-text { margin-top: 2px; }
+  .event-item.slots_found { background: #1a3a2a; }
+  .event-item.slots_found .ev-text { color: var(--green); font-weight: 600; }
+  .event-item.signal { background: #2d1a3a; }
+  .event-item.signal .ev-text { color: var(--purple); font-weight: 600; }
+  .event-item.booked { background: #1a3a2a; }
+  .event-item.booked .ev-text { color: var(--green); font-weight: 600; }
+  .event-item.booking_confirmed { background: #1a3a2a; }
+  .event-item.booking_confirmed .ev-text { color: var(--green); font-weight: 600; }
+  .event-item.control { background: #2d1a3a; }
+  .event-item.control .ev-text { color: var(--purple); font-weight: 600; }
+  .event-item.failed .ev-text { color: var(--red); }
+
+  /* DIA D — barra de status (sniper, stress, captcha pool, NTP) */
+  .dia-d-bar {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .dia-d-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: #21262d;
+    border: 1px solid var(--border);
+    font-size: 11px;
+  }
+  .dia-d-chip.active { background: #1a3a2a; border-color: var(--green); color: var(--green); }
+  .dia-d-chip.warning { background: #3a2f1a; border-color: var(--yellow); color: var(--yellow); }
+  .dia-d-chip.danger { background: #3a1a1a; border-color: var(--red); color: var(--red); }
+  .dia-d-chip.info { background: #1a3a5a; border-color: var(--blue); color: var(--blue); }
+  .dia-d-chip .dot {
+    display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor;
+  }
+  .dia-d-chip.active .dot { animation: pulse 1s infinite; }
+
+  /* Logs panel — terminal ao vivo */
+  .logs-panel {
+    background: var(--bg);
+    border-top: 2px solid var(--border);
+    height: 300px;
+    display: flex;
+    flex-direction: column;
+  }
+  .logs-header {
+    padding: 8px 16px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .logs-header .filters {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .logs-header input, .logs-header select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+  .logs-header .autoscroll-toggle {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 11px; color: var(--text-dim); cursor: pointer;
+  }
+  .logs-content {
+    flex: 1;
+    overflow-y: auto;
+    font-family: 'SF Mono', Monaco, Consolas, monospace;
+    font-size: 11px;
+    padding: 8px 12px;
+    background: #010409;
+  }
+  .log-line {
+    padding: 1px 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .log-line .log-ts { color: #6e7681; }
+  .log-line .log-level-INFO { color: var(--text); }
+  .log-line .log-level-WARNING { color: var(--yellow); }
+  .log-line .log-level-ERROR { color: var(--red); }
+  .log-line .log-level-CRITICAL { color: var(--red); font-weight: 700; }
+  .log-line .log-level-DEBUG { color: var(--text-dim); }
+  .log-line .log-msg { color: var(--text); }
+
+  /* Empty state */
+  .empty { padding: 40px; text-align: center; color: var(--text-dim); }
+
+  /* Flash overlays para alertas */
+  .flash-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .flash-overlay.slots { background: radial-gradient(circle, rgba(63,185,80,0.3) 0%, transparent 70%); }
+  .flash-overlay.booking { background: radial-gradient(circle, rgba(88,166,255,0.3) 0%, transparent 70%); }
+  .flash-overlay.show { opacity: 1; animation: flashFade 2s ease-out; }
+  @keyframes flashFade { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* Modal de confirmação */
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 480px;
+    width: 90%;
+  }
+  .modal h3 { margin-bottom: 12px; font-size: 16px; }
+  .modal p { color: var(--text-dim); margin-bottom: 20px; font-size: 13px; }
+  .modal .warning { color: var(--yellow); margin-bottom: 16px; font-size: 12px; }
+  .modal .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal .btn {
+    padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border);
+    background: #21262d; color: var(--text); cursor: pointer; font-size: 13px;
+  }
+  .modal .btn:hover { background: #30363d; }
+  .modal .btn.danger { background: #3a1a1a; border-color: var(--red); color: var(--red); }
+  .modal .btn.danger:hover { background: #4a2a2a; }
+  .modal .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #484f58; }
+</style>
+</head>
+<body>
+
+<!-- Flash overlays para alertas -->
+<div class="flash-overlay slots" id="flash-slots"></div>
+<div class="flash-overlay booking" id="flash-booking"></div>
+
+<!-- Modal de confirmação -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h3 id="modal-title">Confirmar ação</h3>
+    <p id="modal-body">Tem a certeza?</p>
+    <div class="warning" id="modal-warning"></div>
+    <div class="actions">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn danger" id="modal-confirm">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="logo">
+    <span class="logo-icon">&#9889;</span>
+    Visa Bot Monitor
+  </div>
+  <div class="header-right">
+    <span><span class="live-dot"></span> LIVE</span>
+    <span id="updated">-</span>
+    <span id="portugal-time">-</span>
+  </div>
+</header>
+
+<!-- Control bar — botões de controlo remoto -->
+<div class="control-bar">
+  <button class="control-btn pause" id="btn-pause" onclick="confirmAction('pause')">
+    <span class="icon">&#9208;</span> Pause
+  </button>
+  <button class="control-btn resume" id="btn-resume" onclick="confirmAction('resume')" style="display:none">
+    <span class="icon">&#9654;</span> Resume
+  </button>
+  <button class="control-btn signal" onclick="confirmAction('force_signal')">
+    <span class="icon">&#128640;</span> Force Signal
+  </button>
+  <button class="control-btn reelection" onclick="confirmAction('force_reelection')">
+    <span class="icon">&#128260;</span> Force Re-election
+  </button>
+  <button class="control-btn export" onclick="exportCSV()">
+    <span class="icon">&#128229;</span> Export CSV
+  </button>
+  <div class="control-status">
+    <span id="bookings-count">0 agendamentos</span>
+    <span id="paused-indicator" style="display:none"><span class="paused-badge">PAUSED</span></span>
+  </div>
+</div>
+
+<!-- DIA D — barra de status (sniper, stress, captcha pool, NTP) -->
+<div class="dia-d-bar" id="dia-d-bar">
+  <span style="color:var(--text-dim);font-size:11px;font-weight:600;">DIA D:</span>
+  <span class="dia-d-chip" id="chip-stealth"><span class="dot"></span> Stealth: -</span>
+  <span class="dia-d-chip" id="chip-sniper"><span class="dot"></span> Sniper: -</span>
+  <span class="dia-d-chip" id="chip-stress"><span class="dot"></span> Stress: -</span>
+  <span class="dia-d-chip" id="chip-captcha-pool"><span class="dot"></span> Captcha Pool: -</span>
+  <span class="dia-d-chip" id="chip-ntp"><span class="dot"></span> NTP: -</span>
+  <span class="dia-d-chip" id="chip-sentinels"><span class="dot"></span> Sentinels: -</span>
+  <span class="dia-d-chip" id="chip-telegram"><span class="dot"></span> Telegram: -</span>
+  <span class="dia-d-chip" id="chip-site"><span class="dot"></span> Site: -</span>
+  <span class="dia-d-chip" id="chip-login"><span class="dot"></span> Login: -</span>
+  <span class="dia-d-chip" id="chip-strike"><span class="dot"></span> StrikeLoop: -</span>
+  <span class="dia-d-chip" id="chip-light"><span class="dot"></span> Militar: -</span>
+  <span class="dia-d-chip" id="chip-f25"><span class="dot"></span> f25: -</span>
+</div>
+
+<!-- Counters -->
+<div class="counters" id="counters">
+  <div class="counter total"><div class="num" id="c-total">0</div><div class="lbl">Total</div></div>
+  <div class="counter logging_in"><div class="num" id="c-logging_in">0</div><div class="lbl">A Logar</div></div>
+  <div class="counter warming"><div class="num" id="c-warming">0</div><div class="lbl">A Aquecer</div></div>
+  <div class="counter hold"><div class="num" id="c-hold">0</div><div class="lbl">Em Hold</div></div>
+  <div class="counter sentinel"><div class="num" id="c-sentinel">0</div><div class="lbl">Sentinela</div></div>
+  <div class="counter followers"><div class="num" id="c-followers">0</div><div class="lbl">Followers</div></div>
+  <div class="counter polling"><div class="num" id="c-polling">0</div><div class="lbl">A Sondar</div></div>
+  <div class="counter booked"><div class="num" id="c-booked">0</div><div class="lbl">Agendadas</div></div>
+  <div class="counter failed"><div class="num" id="c-failed">0</div><div class="lbl">Falharam</div></div>
+  <div class="counter slots_found"><div class="num" id="c-slots_found">0</div><div class="lbl">Vagas</div></div>
+</div>
+
+<!-- Sentinel banner -->
+<div class="sentinel-banner" id="sentinel-banner">
+  <div>
+    <div class="label">Sentinela Atual</div>
+    <div class="value" id="sentinel-name">Aguardando...</div>
+  </div>
+  <div>
+    <div class="label">Geração</div>
+    <div class="value" id="sentinel-gen">-</div>
+  </div>
+  <div id="sentinel-status"></div>
+</div>
+
+<!-- Main layout -->
+<div class="main">
+  <div class="accounts-panel">
+    <div class="panel-header">
+      <span>Contas (<span id="acc-count">0</span>)</span>
+      <input type="text" id="search" placeholder="filtrar..." style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 10px;border-radius:4px;font-size:12px;width:180px;">
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Estado</th>
+          <th>Evento</th>
+          <th>Hold / Phase</th>
+          <th>Detalhe</th>
+          <th>Visto há</th>
+        </tr>
+      </thead>
+      <tbody id="accounts-body">
+        <tr><td colspan="6" class="empty">A carregar contas...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="events-panel">
+    <div class="panel-header">
+      <span>Eventos Recentes</span>
+      <span style="color:var(--text-dim);font-size:11px;">últimos 30</span>
+    </div>
+    <div id="events-list">
+      <div class="empty">Sem eventos</div>
+    </div>
+  </div>
+</div>
+
+<!-- Logs panel — terminal ao vivo -->
+<div class="logs-panel">
+  <div class="logs-header">
+    <span>&#128208; Logs ao Vivo</span>
+    <div class="filters">
+      <input type="text" id="log-filter-username" placeholder="filtrar por user..." style="width:140px">
+      <select id="log-filter-level">
+        <option value="">Todos os níveis</option>
+        <option value="INFO">INFO</option>
+        <option value="WARNING">WARNING</option>
+        <option value="ERROR">ERROR</option>
+      </select>
+      <label class="autoscroll-toggle">
+        <input type="checkbox" id="log-autoscroll" checked> auto-scroll
+      </label>
+      <button class="control-btn" onclick="clearLogs()" style="padding:4px 10px;font-size:11px">Limpar</button>
+    </div>
+  </div>
+  <div class="logs-content" id="logs-content">
+    <div class="empty">A aguardar logs...</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+const REFRESH_MS = 3000;
+let lastData = null;
+let prevSlotsFound = false;
+let prevBookingsCount = 0;
+let socket = null;
+
+// ============================================================
+// WebSocket — push instantâneo de estado + logs
+// ============================================================
+function getToken() {
+  const m = location.search.match(/token=([^&]+)/);
+  if (m) return decodeURIComponent(m[1]);
+  // fallback: cookie
+  const c = document.cookie.match(/dash_token=([^;]+)/);
+  return c ? decodeURIComponent(c[1]) : '';
+}
+
+function initSocket() {
+  const tok = getToken();
+  const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/?token=' + encodeURIComponent(tok) + '&transport=websocket';
+  try {
+    socket = io(wsUrl, { transports: ['websocket'], query: { token: tok } });
+    socket.on('state_update', (data) => {
+      lastData = data;
+      render(data);
+    });
+    socket.on('log_line', (entry) => {
+      appendLogLine(entry);
+    });
+    socket.on('connect', () => { console.log('[WS] connected'); });
+    socket.on('disconnect', () => { console.log('[WS] disconnected'); });
+  } catch (e) {
+    console.warn('[WS] init failed, falling back to polling:', e);
+  }
+}
+
+// ============================================================
+// Formatters
+// ============================================================
+function fmtAgo(seconds) {
+  if (seconds < 5) return 'agora';
+  if (seconds < 60) return Math.round(seconds) + 's';
+  if (seconds < 3600) return Math.round(seconds/60) + 'm';
+  return Math.round(seconds/3600) + 'h';
+}
+
+function fmtTime(ts) {
+  if (!ts) return '-';
+  const d = new Date(ts * 1000);
+  return d.toLocaleTimeString('pt-PT');
+}
+
+function roleBadge(stage) {
+  const r = stage || 'IDLE';
+  return '<span class="badge badge-' + r + '">' + r + '</span>';
+}
+
+// ============================================================
+// Render principal
+// ============================================================
+async function refresh() {
+  try {
+    const resp = await fetch('/api/state' + (getToken() ? '?token=' + getToken() : ''));
+    const data = await resp.json();
+    lastData = data;
+    render(data);
+  } catch (e) {
+    document.getElementById('updated').textContent = 'ERRO: ' + e.message;
+  }
+}
+
+// ============================================================
+// DIA D — renderizar chips de status (sniper, stress, etc)
+// ============================================================
+function renderDiaD(diaD) {
+  if (!diaD) return;
+  const setChip = (id, text, cls) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '<span class="dot"></span> ' + text;
+    el.className = 'dia-d-chip' + (cls ? ' ' + cls : '');
+  };
+
+  // Stealth
+  setChip('chip-stealth', 'Stealth: ' + (diaD.stealth_mode ? 'ON' : 'OFF'),
+          diaD.stealth_mode ? 'active' : '');
+
+  // Sniper
+  setChip('chip-sniper', 'Sniper: ' + (diaD.sniper_armed ? 'ARMED' : 'idle'),
+          diaD.sniper_armed ? 'danger' : '');
+
+  // Stress
+  const stress = diaD.stress || {};
+  const stressPct = stress.ratio ? Math.round(stress.ratio * 100) : 0;
+  setChip('chip-stress', 'Stress: ' + (stress.active ? 'ATIVO ' + stressPct + '%' : 'OK ' + stressPct + '%'),
+          stress.active ? 'danger' : (stressPct > 30 ? 'warning' : 'active'));
+
+  // Captcha Pool
+  const poolSize = diaD.captcha_pool_size || 0;
+  const poolTarget = diaD.captcha_pool_target || 0;
+  setChip('chip-captcha-pool', 'Pool: ' + poolSize + '/' + poolTarget,
+          poolSize >= poolTarget ? 'active' : (poolSize > 0 ? 'warning' : ''));
+
+  // NTP
+  const driftMs = diaD.ntp_drift_ms || 0;
+  const driftStr = Math.abs(driftMs) < 1 ? driftMs.toFixed(1) + 'ms' : driftMs.toFixed(0) + 'ms';
+  setChip('chip-ntp', 'NTP: ' + (diaD.ntp_synced ? driftStr : 'NO SYNC'),
+          diaD.ntp_synced ? (Math.abs(driftMs) > 500 ? 'danger' : 'active') : 'warning');
+
+  // Sentinels
+  const sentinels = diaD.active_sentinels || [];
+  setChip('chip-sentinels', 'Sentinels: ' + sentinels.length + '/' + (diaD.multi_sentinel_count || 1),
+          sentinels.length > 0 ? 'active' : 'warning');
+
+  // Telegram
+  setChip('chip-telegram', 'Telegram: ' + (diaD.telegram_configured ? 'ON' : 'OFF'),
+          diaD.telegram_configured ? 'active' : '');
+
+  // ===== P10 — Telemetria DIA-D (2026-11-05) =====
+
+  // Site up/down (sondas do bot: keepalives, polls /slots, strike loop)
+  const site = diaD.site || {};
+  const siteState = site.state || 'unknown';
+  const siteRatio = site.uptime_ratio != null ? Math.round(site.uptime_ratio * 100) : null;
+  const siteText = 'Site: ' + siteState.toUpperCase()
+    + (siteRatio != null && siteRatio > 0 ? ' (' + siteRatio + '% up)' : '');
+  setChip('chip-site', siteText,
+          siteState === 'up' ? 'active' : (siteState === 'down' ? 'danger' : ''));
+
+  // Login rate (taxa de sucesso das tentativas de login na última hora)
+  const lg = diaD.login || {};
+  if (lg.window_total > 0 && lg.rate_1h != null) {
+    const lgPct = Math.round(lg.rate_1h * 100);
+    setChip('chip-login', 'Login: ' + lgPct + '% (' + lg.window_success + '/' + lg.window_total + ' 1h)',
+            lgPct >= 80 ? 'active' : (lgPct >= 50 ? 'warning' : 'danger'));
+  } else if (lg.total > 0) {
+    const lgPctAll = Math.round((lg.success / lg.total) * 100);
+    setChip('chip-login', 'Login: ' + lgPctAll + '% (' + lg.success + '/' + lg.total + ')',
+            lgPctAll >= 80 ? 'active' : (lgPctAll >= 50 ? 'warning' : 'danger'));
+  } else {
+    setChip('chip-login', 'Login: sem dados', '');
+  }
+
+  // Strike Loop (refresh + novo captcha até 10 min sob stress de ReCaptchaError)
+  const sl = diaD.strike_loop || {};
+  if (sl.active) {
+    setChip('chip-strike', 'StrikeLoop: ATIVO (' + (sl.attempts || 0) + ' tent.)', 'danger');
+  } else if ((sl.activations || 0) > 0) {
+    setChip('chip-strike', 'StrikeLoop: idle (' + sl.activations + 'x · ' + sl.attempts + ' tent.)', 'warning');
+  } else {
+    setChip('chip-strike', 'StrikeLoop: idle', '');
+  }
+
+  // Browser Militar (flags de launch + bloqueio de imagens/fontes/analytics)
+  const lb = diaD.light_browser || {};
+  if ((lb.sessions || 0) > 0) {
+    const blk = lb.blocked || 0;
+    const blkStr = blk > 999 ? (blk / 1000).toFixed(1) + 'k' : String(blk);
+    setChip('chip-light', 'Militar: ON (' + blkStr + ' blk)', 'active');
+  } else {
+    setChip('chip-light', 'Militar: OFF', '');
+  }
+
+  // f25 / RGPDAccepted — verificação pós-preenchimento dos campos críticos
+  const f25 = diaD.f25 || {};
+  const f25Result = f25.last_result || 'unknown';
+  if (f25Result === 'ok') {
+    setChip('chip-f25', 'f25: OK (' + (f25.checks || 0) + ' checks)', 'active');
+  } else if (f25Result === 're-injected') {
+    setChip('chip-f25', 'f25: RE-INJETADO (' + (f25.reinjections || 0) + 'x)', 'warning');
+  } else if (f25Result === 'error') {
+    setChip('chip-f25', 'f25: ERRO!', 'danger');
+  } else {
+    setChip('chip-f25', 'f25: sem dados', '');
+  }
+}
+
+function render(data) {
+  const ac = data.accounts || [];
+  const sc = data.stage_counts || {};
+
+  // DIA D — renderizar chips de status
+  if (data.dia_d) renderDiaD(data.dia_d);
+
+  // Counters — derivar do stage_counts
+  document.getElementById('c-total').textContent = ac.length;
+  document.getElementById('c-logging_in').textContent = (sc['LOGGING_IN'] || 0);
+  document.getElementById('c-warming').textContent = (sc['WARMING'] || 0) + (sc['WARM'] || 0);
+  document.getElementById('c-hold').textContent = (sc['HOLDING'] || 0) + (sc['APPLYING'] || 0);
+  document.getElementById('c-sentinel').textContent = (sc['SENTINEL'] || 0) + (sc['POLLING'] || 0) * 0 + (data.sentinel && data.sentinel.sentinel_id ? 1 : 0);
+  document.getElementById('c-followers').textContent = (sc['FOLLOWER'] || 0) + (sc['APPLYING'] || 0);
+  document.getElementById('c-polling').textContent = (sc['POLLING'] || 0);
+  document.getElementById('c-booked').textContent = (sc['COMPLETED'] || 0) + (sc['BOOKED'] || 0);
+  document.getElementById('c-failed').textContent = (sc['FAILED'] || 0) + (sc['STOPPED'] || 0);
+  document.getElementById('c-slots_found').textContent = (data.sentinel && data.sentinel.found) ? 1 : 0;
+
+  // Updated time
+  document.getElementById('updated').textContent = 'Atualizado: ' + new Date().toLocaleTimeString('pt-PT');
+
+  // Portugal time
+  const ptTime = new Date().toLocaleTimeString('pt-PT', { timeZone: 'Europe/Lisbon' });
+  document.getElementById('portugal-time').textContent = 'PT: ' + ptTime;
+
+  // Sentinel banner
+  const banner = document.getElementById('sentinel-banner');
+  const sName = document.getElementById('sentinel-name');
+  const sGen = document.getElementById('sentinel-gen');
+  const sStatus = document.getElementById('sentinel-status');
+  if (data.sentinel && data.sentinel.sentinel_id) {
+    sName.textContent = data.sentinel_username || data.sentinel.sentinel_id;
+    sGen.textContent = 'gen ' + (data.sentinel.generation || 0);
+  } else {
+    sName.textContent = 'Nenhuma (a aguardar)';
+    sGen.textContent = '-';
+  }
+
+  const slotsFound = !!(data.sentinel && data.sentinel.found);
+  if (slotsFound) {
+    banner.classList.add('found');
+    sStatus.innerHTML = '<span class="found-badge">VAGAS ENCONTRADAS!</span>';
+    // Flash + som na transição false -> true
+    if (!prevSlotsFound) {
+      triggerFlash('slots');
+      playSound('slots');
+    }
+  } else {
+    banner.classList.remove('found');
+    sStatus.innerHTML = '';
+  }
+  prevSlotsFound = slotsFound;
+
+  // Bookings count + flash on new booking
+  const bookingsCount = data.bookings_count || 0;
+  document.getElementById('bookings-count').textContent = bookingsCount + ' agendamento' + (bookingsCount === 1 ? '' : 's');
+  if (bookingsCount > prevBookingsCount) {
+    triggerFlash('booking');
+    playSound('booking');
+  }
+  prevBookingsCount = bookingsCount;
+
+  // Paused indicator
+  const isPaused = data.paused;
+  document.getElementById('paused-indicator').style.display = isPaused ? 'inline-block' : 'none';
+  document.getElementById('btn-pause').style.display = isPaused ? 'none' : 'inline-flex';
+  document.getElementById('btn-resume').style.display = isPaused ? 'inline-flex' : 'none';
+
+  // Build a map of quest_hold state by account_id
+  const qhMap = {};
+  (data.quest_hold || []).forEach(q => { qhMap[q.account_id] = q; });
+
+  // Accounts table
+  const filter = document.getElementById('search').value.toLowerCase();
+  const accounts = ac.filter(a => !filter || (a.username || '').toLowerCase().includes(filter));
+  accounts.sort((a, b) => (a.username || '').localeCompare(b.username || ''));
+  document.getElementById('acc-count').textContent = accounts.length;
+
+  const tbody = document.getElementById('accounts-body');
+  if (accounts.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhuma conta encontrada. O bot está a correr? Verifica logs/api_bot.log</td></tr>';
+  } else {
+    tbody.innerHTML = accounts.map(a => {
+      const ago = a.age_s != null ? fmtAgo(a.age_s) : '-';
+      const qh = qhMap[a.id];
+      let holdPhaseHtml = '<span style="color:var(--text-dim)">-</span>';
+      if (qh) {
+        if (qh.phase && qh.phase >= 1 && qh.phase <= 4) {
+          // Render 4 phase steps
+          let steps = '';
+          for (let i = 1; i <= 4; i++) {
+            const cls = i < qh.phase ? 'done' : (i === qh.phase ? 'active' : '');
+            steps += '<span class="phase-step ' + cls + '">' + i + '</span>';
+            if (i < 4) steps += '<span style="color:var(--text-dim)">→</span>';
+          }
+          holdPhaseHtml = '<div>' + steps + '</div>' +
+            '<div class="phase-label">' + escapeHtml(qh.phase_detail || '') + '</div>';
+        } else {
+          // Em hold (phase 0)
+          const holdMin = (qh.hold_elapsed_s / 60).toFixed(1);
+          holdPhaseHtml = '<div class="hold-info">Hold ' + holdMin + 'min #' + qh.keepalive_count + '</div>' +
+            '<div class="phase-label">' + escapeHtml((qh.last_interaction || '').slice(0, 40)) + '</div>';
+        }
+      }
+      return '<tr>' +
+        '<td class="username">' + escapeHtml(a.username || '?') + '</td>' +
+        '<td>' + roleBadge(a.stage) + '</td>' +
+        '<td style="font-size:12px;">' + escapeHtml(a.event || '-') + '</td>' +
+        '<td class="hold-phase">' + holdPhaseHtml + '</td>' +
+        '<td class="detail">' + escapeHtml(a.detail || '') + '</td>' +
+        '<td class="ago">' + ago + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  // Events feed
+  const eventsList = document.getElementById('events-list');
+  const events = data.events || [];
+  if (events.length === 0) {
+    eventsList.innerHTML = '<div class="empty">Sem eventos</div>';
+  } else {
+    eventsList.innerHTML = events.map(e => {
+      const cls = 'event-item ' + (e.type || '');
+      const evText = (e.username ? '[' + e.username + '] ' : '') + (e.detail || '');
+      return '<div class="' + cls + '">' +
+        '<div class="ev-time">' + fmtTime(e.ts) + ' · ' + fmtAgo((Date.now()/1000) - e.ts) + ' atrás</div>' +
+        '<div class="ev-text">' + escapeHtml(evText) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+}
+
+function escapeHtml(s) {
+  if (!s) return '';
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============================================================
+// Controlo — botões com modal de confirmação
+// ============================================================
+let pendingAction = null;
+
+function confirmAction(action) {
+  const titles = {
+    'pause': '⏸ Pausar Bot',
+    'resume': '▶ Resumir Bot',
+    'force_signal': '🚀 Forçar Signal de Vagas',
+    'force_reelection': '🔄 Forçar Re-eleição de Sentinela'
+  };
+  const bodies = {
+    'pause': 'O bot vai parar de claim novas contas. As contas em curso continuam até terminar.',
+    'resume': 'O bot volta a claim novas contas no próximo ciclo.',
+    'force_signal': 'Todos os followers vão disparar /slots AGORA. Se não houver vagas reais, cada follower gasta 1 captcha em vão (~$0.0025 cada).',
+    'force_reelection': 'A sentinela atual é "morta" e os followers fazem re-eleição. Útil se a sentinela estiver travada (sessão morta mas não detetada).'
+  };
+  const warnings = {
+    'force_signal': '⚠ Isto gasta captchas reais. Só usar quando há confiança de que há vagas.',
+    'force_reelection': '⚠ Vai haver um curto período sem sentinela ativa.'
+  };
+  document.getElementById('modal-title').textContent = titles[action] || action;
+  document.getElementById('modal-body').textContent = bodies[action] || '';
+  document.getElementById('modal-warning').textContent = warnings[action] || '';
+  const confirmBtn = document.getElementById('modal-confirm');
+  confirmBtn.className = 'btn ' + (action === 'force_signal' || action === 'force_reelection' ? 'danger' : 'primary');
+  confirmBtn.textContent = action === 'pause' ? 'Pausar' : (action === 'resume' ? 'Resumir' : 'Forçar');
+  pendingAction = action;
+  document.getElementById('modal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+  pendingAction = null;
+}
+
+document.getElementById('modal-confirm').onclick = function() {
+  if (!pendingAction) return;
+  const action = pendingAction;
+  closeModal();
+  const tok = getToken();
+  const url = '/api/control/' + action + (tok ? '?token=' + encodeURIComponent(tok) : '');
+  fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  }).then(r => r.json()).then(res => {
+    console.log('[control]', action, res);
+    // Mostrar feedback ao user
+    if (res.ok) {
+      alert(action + ':\n' + (res.msg || 'OK'));
+    } else {
+      alert('ERRO em ' + action + ':\n' + (res.msg || res.error || 'unknown'));
+    }
+    setTimeout(refresh, 500); // refresh rápido para ver o efeito
+  }).catch(e => {
+    console.error('[control] error:', e);
+    alert('Erro de rede em ' + action + ':\n' + e.message);
+  });
+};
+
+// Fechar modal clicando fora
+document.getElementById('modal').onclick = function(e) {
+  if (e.target === this) closeModal();
+};
+
+// ============================================================
+// Export CSV
+// ============================================================
+function exportCSV() {
+  const tok = getToken();
+  window.location.href = '/api/export/bookings.csv' + (tok ? '?token=' + encodeURIComponent(tok) : '');
+}
+
+// ============================================================
+// Logs ao vivo
+// ============================================================
+function appendLogLine(entry) {
+  // Aplicar filtros
+  const userFilter = document.getElementById('log-filter-username').value.toLowerCase().trim();
+  const levelFilter = document.getElementById('log-filter-level').value;
+  if (userFilter && entry.username && entry.username.toLowerCase() !== userFilter) return;
+  if (userFilter && !entry.username) return; // sem username = não passa filtro de user
+  if (levelFilter && entry.level !== levelFilter) return;
+
+  const content = document.getElementById('logs-content');
+  // Remover empty state
+  if (content.querySelector('.empty')) content.innerHTML = '';
+
+  const div = document.createElement('div');
+  div.className = 'log-line';
+  const ts = new Date(entry.ts * 1000).toLocaleTimeString('pt-PT');
+  div.innerHTML = '<span class="log-ts">' + ts + '</span> ' +
+    '<span class="log-level-' + entry.level + '">' + entry.level + '</span> ' +
+    '<span class="log-msg">' + escapeHtml(entry.message) + '</span>';
+  content.appendChild(div);
+
+  // Limitar a 500 linhas no DOM
+  while (content.children.length > 500) {
+    content.removeChild(content.firstChild);
+  }
+
+  // Auto-scroll
+  if (document.getElementById('log-autoscroll').checked) {
+    content.scrollTop = content.scrollHeight;
+  }
+}
+
+function clearLogs() {
+  document.getElementById('logs-content').innerHTML = '<div class="empty">Logs limpos. A aguardar novos...</div>';
+}
+
+// Recarregar logs completos quando os filtros mudam
+async function reloadLogs() {
+  const userFilter = document.getElementById('log-filter-username').value.trim();
+  const levelFilter = document.getElementById('log-filter-level').value;
+  const tok = getToken();
+  let url = '/api/logs?limit=200';
+  if (userFilter) url += '&username=' + encodeURIComponent(userFilter);
+  if (levelFilter) url += '&level=' + encodeURIComponent(levelFilter);
+  if (tok) url += '&token=' + encodeURIComponent(tok);
+  try {
+    const resp = await fetch(url);
+    const data = await resp.json();
+    const content = document.getElementById('logs-content');
+    content.innerHTML = '';
+    if (!data.logs || data.logs.length === 0) {
+      content.innerHTML = '<div class="empty">Sem logs para este filtro</div>';
+      return;
+    }
+    data.logs.forEach(entry => appendLogLine(entry));
+    if (document.getElementById('log-autoscroll').checked) {
+      content.scrollTop = content.scrollHeight;
+    }
+  } catch (e) {
+    console.error('[logs] reload error:', e);
+  }
+}
+
+document.getElementById('log-filter-username').addEventListener('change', reloadLogs);
+document.getElementById('log-filter-level').addEventListener('change', reloadLogs);
+
+// ============================================================
+// Alertas visuais + sonoros
+// ============================================================
+function triggerFlash(type) {
+  const el = document.getElementById('flash-' + type);
+  if (!el) return;
+  el.classList.remove('show');
+  void el.offsetWidth; // reflow para reiniciar a animação
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+function playSound(type) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    if (type === 'slots') {
+      // 2 beeps agudos
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } else if (type === 'booking') {
+      // Sequência ascendente (sucesso)
+      osc.frequency.setValueAtTime(523, ctx.currentTime);
+      osc.frequency.setValueAtTime(659, ctx.currentTime + 0.12);
+      osc.frequency.setValueAtTime(784, ctx.currentTime + 0.24);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.5);
+    }
+  } catch (e) {
+    console.debug('[sound] failed:', e);
+  }
+}
+
+// ============================================================
+// Inicialização
+// ============================================================
+document.getElementById('search').addEventListener('input', () => { if (lastData) render(lastData); });
+initSocket();
+refresh();
+setInterval(refresh, REFRESH_MS);
+// Carregar logs iniciais
+reloadLogs();
+</script>
+</body>
+</html>

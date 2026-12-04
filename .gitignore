@@ -1,0 +1,57 @@
+# ==============================================================================
+# SECRETS & CREDENTIALS — never commit these
+# ==============================================================================
+.env
+.env.*
+!.env.example
+
+# Account logins (usernames + passwords)
+creds_2.csv
+creds*.csv
+
+# Proxy lists (contain ip:port:user:pass credentials)
+verified_proxies.txt
+verified_proxies_scout.txt
+verified_proxies*.txt
+proxies_ok_now.txt
+*.backup_*.txt
+
+# ==============================================================================
+# PERSONAL DATA — booking confirmations
+# ==============================================================================
+PDFs/
+appointment_*.pdf
+
+# ==============================================================================
+# BOT OUTPUT / GENERATED AT RUNTIME
+# ==============================================================================
+logs/
+debug_html/
+*.log
+*.out
+state.json
+control.json
+*.tmp
+
+# Temp Chrome profiles the bot creates per login
+chrome_profile*/
+*_udd/
+.login_udd*/
+
+# ==============================================================================
+# PYTHON
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# ==============================================================================
+# OS / EDITOR
+# ==============================================================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
