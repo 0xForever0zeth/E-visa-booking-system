@@ -202,6 +202,14 @@ MAX_RETRIES_PER_ACCOUNT = int(os.environ.get("MAX_RETRIES_PER_ACCOUNT", "3"))
 # 0 = desativado (comportamento original: qualquer worker pode ser sentinel).
 # 1+ = número de workers scout a lançar PRIMEIRO (antes dos workers reais).
 CONCURRENCY_SCOUT = int(os.environ.get("CONCURRENCY_SCOUT", "0"))
+# (2026-12-04) SCOUT_WATCH=1: a scout logs in ONCE and STAYS on Schedule.jsp polling /slots
+# (sentinel watch, every ~WATCH_INTERVAL_FAST_SENTINEL s, keepalive between polls) until
+# slots appear — then signals and stops. It only logs in again if its session dies.
+# 0 = old behaviour since 2026-11-26: one /slots check per run, then full teardown and a
+# fresh login SCOUT_RETRY_DELAY_SECONDS later (a new login every ~1-2 min per scout).
+# Note: with SENTINEL_MODE=1 only ONE scout polls at a time; extra scouts wait logged in
+# as backups and take over if it dies.
+SCOUT_WATCH = os.environ.get("SCOUT_WATCH", "0").lower() not in ("0", "false", "no", "")
 POLL_INTERVAL = float(os.environ.get("POLL_INTERVAL", "5"))
 POSTO_ID_FALLBACK = os.environ.get(
     "POSTO_ID", "5084"
@@ -10900,7 +10908,10 @@ class VisaAPIBot:
             # just solve the captcha and ask once. The old long-watch path
             # (_watch_for_slots) is untouched for CONCURRENCY_SCOUT==0 (no scouts in play —
             # every account is still its own independent watcher as before).
-            if not SLOT_WATCH or CONCURRENCY_SCOUT > 0:
+            # SCOUT_WATCH (2026-12-04): scouts stay logged in on Schedule.jsp and watch
+            # (sentinel) instead of one check per login. Real accounts are unchanged.
+            _scout_watch = is_scout_account and SCOUT_WATCH
+            if (not SLOT_WATCH or CONCURRENCY_SCOUT > 0) and not _scout_watch:
                 # Sem watch: o step_get_slots resolve sozinho se pre_solved_captcha=None.
                 slots = await self.step_get_slots(pre_solved_captcha=None)
                 # STRIKE LOOP (portado do v3, 2026-11-05): ReCaptchaError sob stress →
