@@ -502,6 +502,27 @@ SIGNAL_POLL_INTERVAL_SECONDS = float(os.environ.get("SIGNAL_POLL_INTERVAL_SECOND
 FOLLOWER_WAIT_LOGGED_IN = os.environ.get("FOLLOWER_WAIT_LOGGED_IN", "0").lower() not in (
     "0", "false", "no", "")
 FOLLOWER_LOGIN_LEAD_MINUTES = float(os.environ.get("FOLLOWER_LOGIN_LEAD_MINUTES", "10"))
+# (2026-12-04) Signal-gated followers WITHOUT scouts. Normally the "stay idle until the
+# signal backend returns 1, THEN log in" behaviour only turns on with CONCURRENCY_SCOUT>0.
+# Set WAIT_SIGNAL_BEFORE_LOGIN=1 to get it with NO local scouts: every real account makes
+# zero traffic to the visa site until SIGNAL_STATUS_URL says "1" (a scout on another
+# machine, the Chrome extension, or a manual START on the dashboard), then logs in, skips
+# the clock-based warm-until-SLOT_OPEN_HOUR wait, and goes straight to watch/slots/book.
+# Scouts (is_scout) are unaffected. 0 = old independent per-account behaviour.
+WAIT_SIGNAL_BEFORE_LOGIN = os.environ.get("WAIT_SIGNAL_BEFORE_LOGIN", "0").lower() not in (
+    "0", "false", "no", "")
+# (2026-12-04) The OTHER no-scout signal mode: log in FIRST, then HOLD logged-in on the
+# filled Questionário (keepalive reload every QUEST_HOLD_RELOAD_MINUTES) until
+# SIGNAL_STATUS_URL returns "1", then continue Formulário -> Schedule.jsp -> slots -> book.
+# Use this instead of WAIT_SIGNAL_BEFORE_LOGIN when you want to be already logged in when
+# the signal fires (faster at signal time, but opens browsers immediately and risks the
+# "logged in too early" IP flag). Set only ONE of the two flags. Scouts are unaffected.
+WAIT_SIGNAL_LOGGED_IN = os.environ.get("WAIT_SIGNAL_LOGGED_IN", "0").lower() not in (
+    "0", "false", "no", "")
+if WAIT_SIGNAL_BEFORE_LOGIN and WAIT_SIGNAL_LOGGED_IN:
+    print("WARNING: both WAIT_SIGNAL_BEFORE_LOGIN and WAIT_SIGNAL_LOGGED_IN are set — "
+          "they are opposite modes; WAIT_SIGNAL_BEFORE_LOGIN wins (idle before login).",
+          file=sys.stderr)
 # (2026-12-02) Measured: an IDLE logged-in session dies after 20-30 min (survived 20, dead at
 # 30 — server shows the "Perdeu a sessão" page with HTTP 200). The Questionário hold therefore
 # does a REAL in-browser reload of the Questionário (+ refill) every this many minutes — a
@@ -2916,11 +2937,13 @@ async def _slots_signaled() -> bool:
 
 def _follower_quest_hold_enabled(account: dict) -> bool:
     """Should this account log in early and hold on the Questionário for the signal?"""
-    return (
-        (FORM_HOLD_MODE or FOLLOWER_WAIT_LOGGED_IN)
-        and not account.get("is_scout", False)
-        and CONCURRENCY_SCOUT > 0
-    )
+    if account.get("is_scout", False):
+        return False
+    # No-scout logged-in-wait mode: hold regardless of CONCURRENCY_SCOUT.
+    if WAIT_SIGNAL_LOGGED_IN:
+        return True
+    # Original scout-era behaviour: only with a scout running to eventually signal.
+    return (FORM_HOLD_MODE or FOLLOWER_WAIT_LOGGED_IN) and CONCURRENCY_SCOUT > 0
 
 
 def _signal_sentinel_dead():
@@ -10654,11 +10677,12 @@ class VisaAPIBot:
                                                 max(0.1, _login_deadline - time.time())))
                 logger.info(f"[Follower] {username}: starting login now (will hold logged "
                             f"in on the Questionário until the signal)")
-            elif not is_scout_account and CONCURRENCY_SCOUT > 0:
+            elif not is_scout_account and (CONCURRENCY_SCOUT > 0 or WAIT_SIGNAL_BEFORE_LOGIN):
                 logger.info(
                     f"[Follower] {username}: holding BEFORE login — no network activity "
                     f"to the visa site until the signal backend ({SIGNAL_STATUS_URL}) "
                     f"confirms slots are open"
+                    + ("" if CONCURRENCY_SCOUT > 0 else " (WAIT_SIGNAL_BEFORE_LOGIN, no local scouts)")
                 )
                 self._report(
                     "awaiting_scout_signal",
@@ -10839,7 +10863,8 @@ class VisaAPIBot:
             # signal (see the pre-login wait above) — waiting again for SLOT_OPEN_HOUR
             # here would be redundant at best and wrong at worst (the clock-based hour is
             # not what confirmed slots are open; the scout's actual poll result is).
-            hold_is_actually_warming = CONCURRENCY_SCOUT > 0
+            hold_is_actually_warming = CONCURRENCY_SCOUT > 0 or (
+                (WAIT_SIGNAL_BEFORE_LOGIN or WAIT_SIGNAL_LOGGED_IN) and not is_scout_account)
             if not is_scout_account and not hold_is_actually_warming:
                 t = time.time()
                 warm_ok = await self._warm_session_until_open()
